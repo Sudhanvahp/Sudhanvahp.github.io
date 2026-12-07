@@ -5141,7 +5141,7 @@ window.PORTFOLIO_AVATAR_GLB = "Z2xURgIAAADMRB4AmL8GAEpTT057ImFzc2V0Ijp7InZlcnNpb
   function detail(m, scale = 0.3, amt = 0.35, fine = 4, fineAmt = 0.1) {
     const prev = m.onBeforeCompile;
     const prevKey = m.customProgramCacheKey.bind(m);
-    const dP = { value: new T.Vector4(scale, amt, fine, fineAmt) };
+    const dP = { value: new T.Vector4(scale, amt * 0.25, fine, 0) };   // clean finish: only a faint tonal drift, no grain
     m.onBeforeCompile = (sh, r) => {
       if (prev) prev(sh, r);
       sh.uniforms.dP = dP;
@@ -5176,7 +5176,7 @@ window.PORTFOLIO_AVATAR_GLB = "Z2xURgIAAADMRB4AmL8GAEpTT057ImFzc2V0Ijp7InZlcnNpb
       vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
       return normalize(abs(det) * n - g);
     }`;
-  const clayU = { cB: { value: new T.Vector4(0.12, 1.4, 6.0, 22.0) }, cRim: { value: 0.17 } };
+  const clayU = { cB: { value: new T.Vector4(0.025, 0.9, 3.0, 0.0) }, cRim: { value: 0.17 } };
   function clay(m) {
     if (!m || !m.isMeshStandardMaterial || m.userData.clay) return m;
     m.userData.clay = true;
@@ -5196,7 +5196,7 @@ window.PORTFOLIO_AVATAR_GLB = "Z2xURgIAAADMRB4AmL8GAEpTT057ImFzc2V0Ijp7InZlcnNpb
         #endif`);
       sh.fragmentShader = 'uniform vec4 cB;\nuniform float cRim;\nvarying vec3 vClayP;\n' + CLAY_GLSL + '\n' + sh.fragmentShader
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-          float clayH = cvn(vClayP * cB.y) * 0.6 + cvn(vClayP * cB.z) * 0.25 + cvn(vClayP * cB.w) * 0.06;
+          float clayH = cvn(vClayP * cB.y) * 0.7 + cvn(vClayP * cB.z) * 0.3;
           normal = clayBump(-vViewPosition, normal, clayH * cB.x, faceDirection);`)
         .replace('#include <opaque_fragment>', `float clayF = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.4);
           outgoingLight += diffuseColor.rgb * clayF * cRim;
@@ -5231,6 +5231,7 @@ window.PORTFOLIO_AVATAR_GLB = "Z2xURgIAAADMRB4AmL8GAEpTT057ImFzc2V0Ijp7InZlcnNpb
     return t;
   }
   function speckle(g, w, h, n, a, rnd, size = 2) {
+    return;   // clean surfaces: no grit
     for (let i = 0; i < n; i++) {
       g.fillStyle = rnd() > 0.5 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a})`;
       g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * size, 1 + rnd() * size);
@@ -5246,9 +5247,10 @@ window.PORTFOLIO_AVATAR_GLB = "Z2xURgIAAADMRB4AmL8GAEpTT057ImFzc2V0Ijp7InZlcnNpb
     g.fillStyle = mortar; g.fillRect(0, 0, w, h);
     const bh = h / rows, bw = bh * 2.5, gap = Math.max(2, bh * 0.12);
     for (let r = 0; r < rows; r++) {
-      for (let x = (r % 2 ? -bw / 2 : 0); x < w; x += bw) {
+      let col = 0;
+      for (let x = (r % 2 ? -bw / 2 : 0); x < w; x += bw, col++) {
         const y = r * bh;
-        g.fillStyle = tones[Math.floor(rnd() * tones.length)];
+        g.fillStyle = tones[(r + col) % 2];   // tidy two-tone coursing
         rrect(g, x + gap / 2, y + gap / 2, bw - gap, bh - gap, bh * 0.28); g.fill();
         const hl = g.createLinearGradient(0, y, 0, y + bh);
         hl.addColorStop(0, 'rgba(255,255,255,.16)'); hl.addColorStop(0.5, 'rgba(255,255,255,0)'); hl.addColorStop(1, 'rgba(0,0,0,.12)');
@@ -5258,6 +5260,7 @@ window.PORTFOLIO_AVATAR_GLB = "Z2xURgIAAADMRB4AmL8GAEpTT057ImFzc2V0Ijp7InZlcnNpb
   }
   /** Soft hand-pressed mottling for flat clay walls. */
   function mottle(g, w, h, rnd, n = 70, a = 0.045) {
+    return;   // clean surfaces: no blotches
     for (let i = 0; i < n; i++) {
       const x = rnd() * w, y = rnd() * h, rad = 18 + rnd() * 70;
       const gr = g.createRadialGradient(x, y, 0, x, y, rad);
@@ -5283,10 +5286,10 @@ window.PORTFOLIO_AVATAR_GLB = "Z2xURgIAAADMRB4AmL8GAEpTT057ImFzc2V0Ijp7InZlcnNpb
    */
   function facade(o) {
     const { base, glass = ['#2a4250', '#a9c4d2'], frame = '#2f353b', cols, rows, band = true, seed = 1,
-      lit = 0.14, winW = 0.62, winH = 0.6, brick = null, grain = 0.05, arch = false } = o;
+      lit = 0.14, winW = 0.62, winH = 0.6, brick = null, grain = 0.05, arch = false, bays = null } = o;
     const cells = [];
     const r0 = mulberry(seed * 31 + 7);
-    for (let i = 0; i < cols * rows; i++) cells.push({ lit: r0() < lit, blind: r0() < 0.35, b: r0() });
+    for (let i = 0; i < cols * rows; i++) { r0(); r0(); r0(); cells.push({ lit: false, blind: false, b: 0 }); }   // every window identical
     const draw = (g, w, h, mask) => {
       const rnd = mulberry(seed);
       const k = w / 512;
@@ -5306,6 +5309,8 @@ window.PORTFOLIO_AVATAR_GLB = "Z2xURgIAAADMRB4AmL8GAEpTT057ImFzc2V0Ijp7InZlcnNpb
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
           const cell = cells[r * cols + c];
+          // door bays: a clean wall where an entrance or panel sits, so nothing overlaps a window
+          if (bays && bays.some((b) => r >= rows - b.rows && Math.abs((c + 0.5) / cols - b.c) < b.hw + 0.3 / cols)) continue;
           const ww = cw * winW, hh = rh * winH;
           const x = c * cw + (cw - ww) / 2, y = r * rh + (rh - hh) / 2;
           const rad = Math.min(ww, hh) * 0.2, fr = 7 * k;
@@ -5333,7 +5338,7 @@ window.PORTFOLIO_AVATAR_GLB = "Z2xURgIAAADMRB4AmL8GAEpTT057ImFzc2V0Ijp7InZlcnNpb
   }
   function boxFacade(w, h, d, floors, cell, o, top = roofMat) {
     const fm = facade(Object.assign({ cols: Math.max(1, Math.round(w / cell)), rows: floors }, o));
-    const sm = facade(Object.assign({ cols: Math.max(1, Math.round(d / cell)), rows: floors }, o, { seed: (o.seed || 1) + 50 }));
+    const sm = facade(Object.assign({ cols: Math.max(1, Math.round(d / cell)), rows: floors }, o, { seed: (o.seed || 1) + 50, bays: null }));
     return [sm, sm, top, top, fm, fm];
   }
   function fitFont(g, text, weight, size, maxW) {
@@ -5528,7 +5533,7 @@ window.PORTFOLIO_AVATAR_GLB = "Z2xURgIAAADMRB4AmL8GAEpTT057ImFzc2V0Ijp7InZlcnNpb
     const g = new T.Group();
     const { w, d } = st, H = 9.2;
     plinth(st, g);
-    g.add(at(box(w, H, d, boxFacade(w, H, d, 9, 1.0, { base: '#d7d9da', glass: ['#233b49', '#9ab8c8'], winW: 0.82, winH: 0.72, seed: 11, lit: 0.2 })), 0, H / 2, 0));
+    g.add(at(box(w, H, d, boxFacade(w, H, d, 9, 1.0, { base: '#d7d9da', glass: ['#233b49', '#9ab8c8'], winW: 0.82, winH: 0.72, bays: [{ c: 0.65, hw: 0.2, rows: 1 }], seed: 11, lit: 0.2 })), 0, H / 2, 0));
     g.add(at(box(w + 0.2, 0.32, d + 0.2, concrete), 0, H + 0.16, 0));
     const coreMat = facade({ base: '#cfd3d5', glass: ['#244050', '#a4c2d0'], cols: 12, rows: 10, band: true, winW: 0.9, winH: 0.84, seed: 4, lit: 0.1 });
     coreMat.map.wrapS = T.RepeatWrapping;
@@ -5555,7 +5560,7 @@ window.PORTFOLIO_AVATAR_GLB = "Z2xURgIAAADMRB4AmL8GAEpTT057ImFzc2V0Ijp7InZlcnNpb
     const { w, d } = st, H = 3.8;
     plinth(st, g);
     const bricks = ['#8e4a34', '#9a5238', '#844331', '#a35c40', '#7c3f2d'];
-    g.add(at(box(w, H, d, boxFacade(w, H, d, 1, 1.5, { brick: bricks, glass: ['#22343c', '#8fa9b4'], frame: '#2b2f33', winW: 0.66, winH: 0.5, seed: 21, lit: 0.4 })), 0, H / 2, 0));
+    g.add(at(box(w, H, d, boxFacade(w, H, d, 1, 1.5, { brick: bricks, glass: ['#22343c', '#8fa9b4'], frame: '#2b2f33', winW: 0.66, winH: 0.5, bays: [{ c: 0.318, hw: 0.23, rows: 1 }, { c: 0.758, hw: 0.1, rows: 1 }], seed: 21, lit: 0.4 })), 0, H / 2, 0));
     const roof = mat('#6f777d', { roughness: 0.4, metalness: 0.7 });
     for (let i = 0; i < 3; i++) {
       const tooth = extrudeTri(w / 3, 1.05, d + 0.2, roof);
@@ -5568,8 +5573,6 @@ window.PORTFOLIO_AVATAR_GLB = "Z2xURgIAAADMRB4AmL8GAEpTT057ImFzc2V0Ijp7InZlcnNpb
     g.add(at(box(2.8, 2.6, 0.2, new T.MeshStandardMaterial({ map: door, roughness: 0.45, metalness: 0.6 })), -1.2, 1.3, d / 2 + 0.05));
     entrance(g, 1.7, d / 2 + 0.06, 1.0, 2.2);
     const crate = detail(new T.MeshStandardMaterial({ color: '#a27c50', roughness: 0.9 }), 3, 0.25, 12, 0.15);
-    g.add(at(box(0.8, 0.8, 0.8, crate), w / 2 - 0.2, 0.4, d / 2 + 1.1));
-    g.add(at(box(0.6, 0.6, 0.6, crate), w / 2 - 0.3, 1.1, d / 2 + 1.1));
     const dog = buildDog();
     const pivot = new T.Group();
     pivot.position.set(1.4, 0, d / 2 + 2.0);
@@ -5611,7 +5614,7 @@ window.PORTFOLIO_AVATAR_GLB = "Z2xURgIAAADMRB4AmL8GAEpTT057ImFzc2V0Ijp7InZlcnNpb
     const g = new T.Group();
     const { w, d } = st, H = 4.6;
     plinth(st, g);
-    g.add(at(box(w, H, d, boxFacade(w, H, d, 2, 1.0, { base: '#eef0ef', glass: ['#1f4a52', '#9cc8cc'], frame: '#d9dcdc', winW: 0.86, winH: 0.5, seed: 71, lit: 0.3 })), 0, H / 2, 0));
+    g.add(at(box(w, H, d, boxFacade(w, H, d, 2, 1.0, { base: '#eef0ef', glass: ['#1f4a52', '#9cc8cc'], frame: '#d9dcdc', winW: 0.86, winH: 0.5, bays: [{ c: 0.344, hw: 0.2, rows: 1 }, { c: 0.773, hw: 0.16, rows: 2 }], seed: 71, lit: 0.3 })), 0, H / 2, 0));
     g.add(at(box(w + 0.25, 0.3, d + 0.25, concrete), 0, H + 0.15, 0));
     // canopy over the entrance
     g.add(at(box(3.6, 0.18, 1.8, mat('#f4f5f4', { roughness: 0.6 })), -1.0, 2.75, d / 2 + 0.85));
@@ -5657,7 +5660,7 @@ window.PORTFOLIO_AVATAR_GLB = "Z2xURgIAAADMRB4AmL8GAEpTT057ImFzc2V0Ijp7InZlcnNpb
     const g = new T.Group();
     const { w, d } = st, H = 4.4;
     plinth(st, g);
-    g.add(at(box(w, H, d, boxFacade(w, H, d, 2, 1.15, { base: '#e6e7e4', glass: ['#21384f', '#9db4cc'], frame: '#3b4652', winW: 0.78, winH: 0.62, seed: 31 })), 0, H / 2, 0));
+    g.add(at(box(w, H, d, boxFacade(w, H, d, 2, 1.15, { base: '#e6e7e4', glass: ['#21384f', '#9db4cc'], frame: '#3b4652', winW: 0.78, winH: 0.62, bays: [{ c: 0.329, hw: 0.16, rows: 1 }], seed: 31 })), 0, H / 2, 0));
     g.add(at(box(w + 0.3, 0.3, d + 0.3, concrete), 0, H + 0.15, 0));
     g.add(at(mesh(new T.SphereGeometry(1.7, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2), mat('#e9ecef', { roughness: 0.3, metalness: 0.55 })), 1.6, H + 0.3, -0.5));
     g.add(at(cyl(1.75, 1.75, 0.35, 40, concrete), 1.6, H + 0.45, -0.5));
@@ -5710,7 +5713,7 @@ window.PORTFOLIO_AVATAR_GLB = "Z2xURgIAAADMRB4AmL8GAEpTT057ImFzc2V0Ijp7InZlcnNpb
     const g = new T.Group();
     const { w, d } = st, H = 4.2;
     plinth(st, g);
-    g.add(at(box(w, H, d, boxFacade(w, H, d, 2, 1.2, { base: '#dccaa2', glass: ['#2b4351', '#b2c9d4'], frame: '#f1ebdd', winW: 0.5, winH: 0.62, seed: 51, grain: 0.07 })), 0, H / 2, 0));
+    g.add(at(box(w, H, d, boxFacade(w, H, d, 2, 1.2, { base: '#dccaa2', glass: ['#2b4351', '#b2c9d4'], frame: '#f1ebdd', winW: 0.5, winH: 0.62, bays: [{ c: 0.5, hw: 0.12, rows: 1 }], seed: 51, grain: 0.07 })), 0, H / 2, 0));
     const stone = detail(new T.MeshStandardMaterial({ color: '#efe8da', roughness: 0.8, envMapIntensity: 0.8 }), 1.4, 0.12, 9, 0.06);
     g.add(at(box(w + 0.3, 0.35, d + 0.3, stone), 0, H + 0.17, 0));
     for (let i = 0; i < 6; i++) g.add(at(cyl(0.19, 0.22, 3.5, 20, stone), -2.6 + i * 1.04, 1.95, d / 2 + 1.25));
@@ -5736,7 +5739,7 @@ window.PORTFOLIO_AVATAR_GLB = "Z2xURgIAAADMRB4AmL8GAEpTT057ImFzc2V0Ijp7InZlcnNpb
     const g = new T.Group();
     const { w, d } = st, H = 5.6;
     plinth(st, g);
-    g.add(at(box(w, H, d, boxFacade(w, H, d, 3, 1.1, { base: '#e8dcc2', glass: ['#28404c', '#a9c0ca'], frame: '#6d4f36', winW: 0.56, winH: 0.58, seed: 81, grain: 0.07, lit: 0.18 })), 0, H / 2, 0));
+    g.add(at(box(w, H, d, boxFacade(w, H, d, 3, 1.1, { base: '#e8dcc2', glass: ['#28404c', '#a9c0ca'], frame: '#6d4f36', winW: 0.56, winH: 0.58, bays: [{ c: 0.5, hw: 0.15, rows: 1 }], seed: 81, grain: 0.07, lit: 0.18 })), 0, H / 2, 0));
     g.add(at(box(w + 0.3, 0.3, d + 0.3, concrete), 0, H + 0.15, 0));
     // corridor balconies with railings
     const rail = mat('#3d7d5a', { roughness: 0.5, metalness: 0.3 });
@@ -5768,7 +5771,7 @@ window.PORTFOLIO_AVATAR_GLB = "Z2xURgIAAADMRB4AmL8GAEpTT057ImFzc2V0Ijp7InZlcnNpb
     const g = new T.Group();
     const { w, d } = st, H = 4.0;
     plinth(st, g);
-    g.add(at(box(w, H, d, boxFacade(w, H, d, 2, 1.25, { base: '#e7bf6a', glass: ['#2c3d45', '#b3c6cc'], frame: '#f4efe3', winW: 0.56, winH: 0.6, seed: 91, grain: 0.06, lit: 0.1 })), 0, H / 2, 0));
+    g.add(at(box(w, H, d, boxFacade(w, H, d, 2, 1.25, { base: '#e7bf6a', glass: ['#2c3d45', '#b3c6cc'], frame: '#f4efe3', winW: 0.56, winH: 0.6, bays: [{ c: 0.5, hw: 0.14, rows: 1 }], seed: 91, grain: 0.06, lit: 0.1 })), 0, H / 2, 0));
     // red clay tile hip roof
     const tiles = canvasTex(256, 256, (c, W, Hh) => {
       c.fillStyle = '#8f3c26'; c.fillRect(0, 0, W, Hh);
@@ -5802,7 +5805,7 @@ window.PORTFOLIO_AVATAR_GLB = "Z2xURgIAAADMRB4AmL8GAEpTT057ImFzc2V0Ijp7InZlcnNpb
     const { w, d } = st, H = 5.4;
     plinth(st, g);
     const bricks = ['#7d4a3a', '#8a5242', '#744334', '#93604c', '#6f3f31'];
-    g.add(at(box(w, H, d, boxFacade(w, H, d, 2, 1.3, { brick: bricks, glass: ['#263a44', '#a6bcc6'], frame: '#f2eee6', winW: 0.5, winH: 0.66, seed: 61, lit: 0.35 })), 0, H / 2, 0));
+    g.add(at(box(w, H, d, boxFacade(w, H, d, 2, 1.3, { brick: bricks, glass: ['#263a44', '#a6bcc6'], frame: '#f2eee6', winW: 0.5, winH: 0.66, bays: [{ c: 0.5, hw: 0.2, rows: 1 }], seed: 61, lit: 0.35 })), 0, H / 2, 0));
     const trim = mat('#f2eee6', { roughness: 0.7 });
     g.add(at(box(w + 0.3, 0.45, d + 0.3, trim), 0, H + 0.22, 0));
     g.add(at(box(w - 0.6, 0.16, 0.9, trim), 0, 2.75, d / 2 + 0.45));
